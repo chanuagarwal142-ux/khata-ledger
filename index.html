@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Khata — Cash Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --paper:#F3ECDA;
+    --paper-line:#DDD1AE;
+    --ink:#2B2620;
+    --ink-soft:#6B5F4D;
+    --margin-red:#B23A2E;
+    --green:#2F6B4F;
+    --green-bg:#E4EFE6;
+    --red:#B23A2E;
+    --red-bg:#F7E6E1;
+    --gold:#A6793C;
+    --card:#FBF8EF;
+    --border:#DDD1AE;
+    --pending-bg:#F6E9C9;
+    --pending-ink:#8A6416;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:transparent;font-family:'IBM Plex Sans',sans-serif;color:var(--ink);}
+  .wrap{max-width:760px;margin:0 auto;background:var(--paper);border:1px solid var(--paper-line);border-radius:6px;padding:0;overflow:hidden;}
+  .ledger-head{position:relative;padding:22px 28px 18px 40px;border-bottom:2px solid var(--ink);}
+  .ledger-head::before{content:'';position:absolute;left:26px;top:0;bottom:0;width:2px;background:var(--margin-red);opacity:0.55;}
+  .title{font-family:'Roboto Slab',serif;font-weight:700;font-size:22px;margin:0;letter-spacing:0.2px;}
+  .subtitle{font-size:13px;color:var(--ink-soft);margin:4px 0 0;}
+  .bizname{border:none;background:transparent;font-family:'Roboto Slab',serif;font-weight:700;font-size:22px;color:var(--ink);padding:0;width:100%;outline:none;}
+  .bizname::placeholder{color:var(--ink-soft);opacity:0.6;}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;padding:18px 28px 6px 40px;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:10px 12px;}
+  .card .lbl{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.4px;margin:0 0 4px;}
+  .card .val{font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:600;margin:0;}
+  .card.in .val{color:var(--green);}
+  .card.out .val{color:var(--red);}
+  .card.net .val{color:var(--ink);}
+  .card.pend .val{color:var(--pending-ink);}
+
+  .formsec{padding:14px 28px 18px 40px;border-bottom:2px solid var(--ink);border-top:1px dashed var(--paper-line);}
+  .toggle-row{display:flex;gap:8px;margin-bottom:10px;}
+  .type-btn{flex:1;padding:9px;border-radius:4px;border:1px solid var(--border);background:var(--card);font-family:'IBM Plex Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;color:var(--ink-soft);}
+  .type-btn.active-in{background:var(--green-bg);border-color:var(--green);color:var(--green);}
+  .type-btn.active-out{background:var(--red-bg);border-color:var(--red);color:var(--red);}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px;}
+  input,select,textarea{width:100%;padding:8px 9px;border:1px solid var(--border);border-radius:4px;background:#fff;font-family:'IBM Plex Sans',sans-serif;font-size:13.5px;color:var(--ink);}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--gold);}
+  label{display:block;font-size:11px;color:var(--ink-soft);margin-bottom:3px;text-transform:uppercase;letter-spacing:0.3px;}
+  .field{margin-bottom:8px;}
+  .status-row{display:flex;gap:8px;margin-bottom:10px;}
+  .status-btn{flex:1;padding:8px;border-radius:4px;border:1px solid var(--border);background:#fff;font-size:13px;cursor:pointer;color:var(--ink-soft);}
+  .status-btn.active{background:var(--pending-bg);border-color:var(--pending-ink);color:var(--pending-ink);font-weight:500;}
+  .status-btn.active.paidactive{background:var(--green-bg);border-color:var(--green);color:var(--green);}
+  .add-btn{width:100%;padding:11px;border-radius:4px;border:none;background:var(--ink);color:var(--paper);font-family:'IBM Plex Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;margin-top:4px;}
+  .add-btn:active{transform:scale(0.99);}
+
+  .listsec{padding:16px 28px 24px 40px;}
+  .list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .list-title{font-family:'Roboto Slab',serif;font-size:15px;font-weight:700;margin:0;}
+  .filters{display:flex;gap:6px;}
+  .filters select{width:auto;font-size:12px;padding:5px 7px;}
+
+  .entry{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--paper-line);}
+  .entry:last-child{border-bottom:none;}
+  .e-date{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);line-height:1.3;}
+  .e-mid .e-party{font-size:14px;font-weight:500;margin:0 0 2px;}
+  .e-mid .e-meta{font-size:11.5px;color:var(--ink-soft);}
+  .tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10.5px;margin-left:5px;}
+  .tag.pending{background:var(--pending-bg);color:var(--pending-ink);}
+  .e-right{text-align:right;}
+  .e-amt{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;}
+  .e-amt.in{color:var(--green);}
+  .e-amt.out{color:var(--red);}
+  .e-bal{font-size:10.5px;color:var(--ink-soft);margin-top:2px;}
+  .del-btn{background:none;border:none;color:var(--ink-soft);cursor:pointer;font-size:11px;padding:0;margin-top:4px;text-decoration:underline;}
+
+  .empty{text-align:center;padding:30px 10px;color:var(--ink-soft);font-size:13px;}
+  .loading{text-align:center;padding:20px;color:var(--ink-soft);font-size:13px;}
+
+  @media (max-width:480px){
+    .ledger-head,.formsec,.listsec{padding-left:24px;padding-right:16px;}
+    .grid3{grid-template-columns:1fr 1fr;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="ledger-head">
+    <input class="bizname" id="bizname" placeholder="Your business name" maxlength="40" />
+    <p class="subtitle">Cash ledger — every rupee in and out, in one place</p>
+  </div>
+
+  <div class="cards" id="cards">
+    <div class="card in"><p class="lbl">Cash in</p><p class="val" id="totalIn">₹0</p></div>
+    <div class="card out"><p class="lbl">Cash out</p><p class="val" id="totalOut">₹0</p></div>
+    <div class="card net"><p class="lbl">Balance</p><p class="val" id="netBal">₹0</p></div>
+    <div class="card pend"><p class="lbl">To receive</p><p class="val" id="pendIn">₹0</p></div>
+    <div class="card pend"><p class="lbl">To pay</p><p class="val" id="pendOut">₹0</p></div>
+  </div>
+
+  <div class="formsec">
+    <div class="toggle-row">
+      <button class="type-btn active-in" id="btnTypeIn" onclick="setType('In')">Money in</button>
+      <button class="type-btn" id="btnTypeOut" onclick="setType('Out')">Money out</button>
+    </div>
+
+    <div class="grid2">
+      <div class="field"><label>Party name</label><input id="party" placeholder="e.g. Ramesh Traders" /></div>
+      <div class="field"><label>Amount (₹)</label><input id="amount" type="number" inputmode="decimal" placeholder="0" /></div>
+    </div>
+
+    <div class="grid3">
+      <div class="field"><label>Category</label>
+        <select id="category">
+          <option>Sales</option><option>Services</option><option>Rent</option>
+          <option>Salary</option><option>Supplies</option><option>Utilities</option>
+          <option>Transport</option><option>Loan</option><option>Owner investment</option><option>Other</option>
+        </select>
+      </div>
+      <div class="field"><label>Mode</label>
+        <select id="mode"><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Cheque</option><option>Card</option></select>
+      </div>
+      <div class="field"><label>Date</label><input id="date" type="date" /></div>
+    </div>
+
+    <div class="field"><label>Note (optional)</label><input id="note" placeholder="e.g. Invoice #114, advance payment" /></div>
+
+    <label>Status</label>
+    <div class="status-row">
+      <button class="status-btn paidactive active" id="btnPaid" onclick="setStatus('Paid')">Paid / received now</button>
+      <button class="status-btn" id="btnPending" onclick="setStatus('Pending')">Still pending</button>
+    </div>
+
+    <button class="add-btn" onclick="addEntry()">Add entry</button>
+  </div>
+
+  <div class="listsec">
+    <div class="list-head">
+      <p class="list-title">Ledger</p>
+      <div class="filters">
+        <select id="filterType" onchange="render()">
+          <option value="all">All</option><option value="In">Money in</option><option value="Out">Money out</option>
+        </select>
+        <select id="filterStatus" onchange="render()">
+          <option value="all">Any status</option><option value="Paid">Paid</option><option value="Pending">Pending</option>
+        </select>
+      </div>
+    </div>
+    <div id="list"><div class="loading">Loading your ledger…</div></div>
+  </div>
+</div>
+
+<script>
+// ── SUPABASE CONFIG — paste your URL and key here after setup ──
+const SUPABASE_URL = 'https://nxloyxigoafjqdhvbqwg.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im54bG95eGlnb2FmanFkaHZicXdnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNjA4NjIsImV4cCI6MjA5ODczNjg2Mn0.c45sJXi9lm6FggxoKvRJVFFaKwKiYKYBQrjOlp5xtGY';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+let entries = [];
+let currentType = 'In';
+let currentStatus = 'Paid';
+
+function todayStr(){
+  return new Date().toISOString().slice(0,10);
+}
+document.getElementById('date').value = todayStr();
+
+function setType(t){
+  currentType = t;
+  document.getElementById('btnTypeIn').className = 'type-btn' + (t==='In' ? ' active-in':'');
+  document.getElementById('btnTypeOut').className = 'type-btn' + (t==='Out' ? ' active-out':'');
+}
+
+function setStatus(s){
+  currentStatus = s;
+  document.getElementById('btnPaid').className = 'status-btn' + (s==='Paid' ? ' active paidactive':'');
+  document.getElementById('btnPending').className = 'status-btn' + (s==='Pending' ? ' active':'');
+}
+
+function fmt(n){
+  return '₹' + Math.round(n).toLocaleString('en-IN');
+}
+
+function showMsg(msg){
+  let t = document.getElementById('toast');
+  if(!t){
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.style.cssText = 'position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:#2B2620;color:#F3ECDA;padding:0.6rem 1.2rem;border-radius:100px;font-size:0.82rem;z-index:9999;transition:opacity 0.3s;white-space:nowrap';
+    document.body.appendChild(t);
+  }
+  t.style.opacity = '1';
+  t.textContent = msg;
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.style.opacity = '0', 2500);
+}
+
+async function loadData(){
+  showMsg('Loading…');
+  const { data, error } = await sb.from('ledger_entries').select('*').order('date', { ascending: false });
+  if(error){ showMsg('Load failed: ' + error.message); console.error(error); return; }
+  entries = data || [];
+  showMsg('Loaded ✓');
+  render();
+}
+
+async function addEntry(){
+  const party = document.getElementById('party').value.trim();
+  const amount = parseFloat(document.getElementById('amount').value);
+  if(!party){ document.getElementById('party').focus(); return; }
+  if(!amount || amount <= 0){ document.getElementById('amount').focus(); return; }
+
+  const entry = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    date: document.getElementById('date').value || todayStr(),
+    type: currentType,
+    party: party,
+    category: document.getElementById('category').value,
+    mode: document.getElementById('mode').value,
+    note: document.getElementById('note').value.trim(),
+    amount: amount,
+    status: currentStatus
+  };
+
+  const { error } = await sb.from('ledger_entries').insert(entry);
+  if(error){ showMsg('Save failed: ' + error.message); console.error(error); return; }
+
+  entries.unshift(entry);
+  document.getElementById('party').value = '';
+  document.getElementById('amount').value = '';
+  document.getElementById('note').value = '';
+  document.getElementById('date').value = todayStr();
+  setStatus('Paid');
+  showMsg('Entry added ✓');
+  render();
+}
+
+async function deleteEntry(id){
+  if(!confirm('Delete this entry?')) return;
+  const { error } = await sb.from('ledger_entries').delete().eq('id', id);
+  if(error){ showMsg('Delete failed'); return; }
+  entries = entries.filter(e => e.id !== id);
+  showMsg('Deleted');
+  render();
+}
+
+function render(){
+  const sorted = [...entries].sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  let totalIn=0, totalOut=0, pendIn=0, pendOut=0, running=0;
+  const balances = {};
+  sorted.forEach(e => {
+    const amt = Number(e.amount)||0;
+    if(e.status==='Paid'){
+      if(e.type==='In'){ totalIn+=amt; running+=amt; } else { totalOut+=amt; running-=amt; }
+    } else {
+      if(e.type==='In'){ pendIn+=amt; } else { pendOut+=amt; }
+    }
+    balances[e.id] = running;
+  });
+  document.getElementById('totalIn').textContent = fmt(totalIn);
+  document.getElementById('totalOut').textContent = fmt(totalOut);
+  document.getElementById('netBal').textContent = fmt(totalIn-totalOut);
+  document.getElementById('pendIn').textContent = fmt(pendIn);
+  document.getElementById('pendOut').textContent = fmt(pendOut);
+
+  const ft = document.getElementById('filterType').value;
+  const fs = document.getElementById('filterStatus').value;
+  let display = [...sorted].reverse().filter(e => {
+    if(ft!=='all' && e.type!==ft) return false;
+    if(fs!=='all' && e.status!==fs) return false;
+    return true;
+  });
+
+  const list = document.getElementById('list');
+  if(display.length===0){ list.innerHTML='<div class="empty">No entries yet. Add your first payment above.</div>'; return; }
+
+  list.innerHTML = display.map(e => {
+    const d = new Date(e.date+'T00:00:00');
+    const dateLbl = d.toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+    const pendingTag = e.status==='Pending' ? '<span class="tag pending">Pending</span>' : '';
+    const metaBits = [e.category, e.mode].filter(Boolean).join(' · ');
+    const noteBit = e.note ? ' — ' + e.note : '';
+    return `<div class="entry">
+      <div class="e-date">${dateLbl}</div>
+      <div class="e-mid">
+        <p class="e-party">${escapeHtml(e.party)}${pendingTag}</p>
+        <p class="e-meta">${escapeHtml(metaBits)}${escapeHtml(noteBit)}</p>
+      </div>
+      <div class="e-right">
+        <div class="e-amt ${e.type==='In'?'in':'out'}">${e.type==='In'?'+':'-'}${fmt(e.amount)}</div>
+        ${e.status==='Paid' ? `<div class="e-bal">bal ${fmt(balances[e.id])}</div>` : ''}
+        <button class="del-btn" onclick="deleteEntry('${e.id}')">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function escapeHtml(s){
+  return (s||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+loadData();
+</script>
+</body>
+</html>
